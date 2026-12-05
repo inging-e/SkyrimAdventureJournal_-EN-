@@ -1,0 +1,1 @@
+# SkyrimAdventureJournal_-EN-
