@@ -1,1 +1,1 @@
-# SkyrimAdventureJournal_-EN-
+# SkyrimAdventureJournal_KR
