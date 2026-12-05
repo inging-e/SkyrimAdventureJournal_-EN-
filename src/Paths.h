@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <unordered_map>
 
 namespace JournalPaths
 {
@@ -41,8 +42,11 @@ namespace JournalPaths
         const std::string& playerName,
         bool* outTooLarge = nullptr);
 
-    std::string LoadAiOverrideJson(
+std::string LoadAiOverrideJson(
         const std::filesystem::path& outDir,
         const std::string& safePlayerName,
         bool* outTooLarge = nullptr);
+
+    // Optional C++ string localization overrides (SkyrimAdventureJournal_Strings.ini)
+    std::unordered_map<std::string, std::string> LoadStringOverrides();
 }
