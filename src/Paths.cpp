@@ -165,11 +165,11 @@ namespace JournalPaths
             return GetSavesDirectory(skseLogDir) / L"SkyrimAdventureJournal";
         }
 
-        std::filesystem::path GetDesktopJournalFolder(const std::filesystem::path& skseLogDir)
+std::filesystem::path GetDesktopJournalFolder(const std::filesystem::path& skseLogDir)
         {
             auto desktop = GetKnownFolder(FOLDERID_Desktop);
             if (!desktop.empty()) {
-                return desktop / L"스카이림_여행기";
+                return desktop / L"Skyrim_Adventure_Journal";
             }
             return GetProfileSavesJournalFolder(skseLogDir);
         }
@@ -600,7 +600,14 @@ namespace JournalPaths
             if (val.empty() || lowerVal == "profile" || lowerVal == "saves") {
                 return GetProfileSavesJournalFolder(skseLogDir);
             }
-            if (lowerVal == "desktop") {
+if (lowerVal == "desktop") {
+                auto overrides = LoadStringOverrides();
+                if (auto ov = overrides.find("desktopfoldername"); ov != overrides.end() && !ov->second.empty()) {
+                    auto desktop = GetKnownFolder(FOLDERID_Desktop);
+                    if (!desktop.empty()) {
+                        return desktop / Utf8ToPath(ov->second);
+                    }
+                }
                 return GetDesktopJournalFolder(skseLogDir);
             }
             return Utf8ToPath(val);
@@ -1082,13 +1089,45 @@ namespace JournalPaths
             }
 
             std::string cleaned = ExtractJsonObjectText(std::move(raw));
-            {
+{
                 std::lock_guard<std::mutex> lock(g_cacheMtx);
                 g_aiJsonCache = { p, mtime, fsize, cleaned };
             }
             return cleaned;
         }
         return "";
+    }
+
+    std::unordered_map<std::string, std::string> LoadStringOverrides()
+    {
+        std::unordered_map<std::string, std::string> kv;
+        std::filesystem::path iniPath = GetPluginDirectory() / L"SkyrimAdventureJournal_Strings.ini";
+        std::ifstream ifs(iniPath, std::ios::in | std::ios::binary);
+        if (!ifs.is_open()) {
+            return kv;
+        }
+
+        std::string line;
+        while (std::getline(ifs, line)) {
+            line = StripUtf8Bom(std::move(line));
+            std::string trimmed = Trim(line);
+            if (trimmed.empty() || trimmed[0] == ';' || trimmed[0] == '#' || trimmed[0] == '[') {
+                continue;
+            }
+            auto eq = trimmed.find('=');
+            if (eq == std::string::npos) {
+                continue;
+            }
+            std::string key = ToLowerAscii(Trim(trimmed.substr(0, eq)));
+            std::string val = Trim(trimmed.substr(eq + 1));
+            if (val.size() >= 2 && val.front() == '"' && val.back() == '"') {
+                val = val.substr(1, val.size() - 2);
+            }
+            if (!key.empty() && !val.empty()) {
+                kv[std::move(key)] = std::move(val);
+            }
+        }
+        return kv;
     }
 }
 // ==================== [END OF PART 4 / 4] ====================
