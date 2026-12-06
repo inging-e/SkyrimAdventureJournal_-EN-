@@ -122,6 +122,8 @@ window.SAJ_LOCALE = {
       achManualToggled: "Achievement status changed to '{state}'.",
       achStateDone: "Completed",
       achStateManual: "Incomplete (Manual)",
+      factionHidden: "Hidden faction: {name}",
+      factionsRestored: "Restored {count} hidden faction(s).",
       jpgPreparing: "Preparing high-resolution JPG renderer...",
       jpgRendering: "Generating high-resolution JPG image...",
       jpgSaved: "Saved: {filename}",
