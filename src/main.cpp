@@ -4649,3 +4649,777 @@ namespace
             res.txtContent = txt.str();
         }
 // ==================== [END OF PART 10 / 12] ====================
+// ==================== [START OF PART 11 / 12] ====================
+        // --------------------------------------------------------
+        // Build structured JSON output (Global/EN Base + raw calendar numbers for locale.js)
+        // --------------------------------------------------------
+        auto optBoolJson = [](const std::optional<bool>& v) -> const char* {
+            if (!v.has_value()) return "null";
+            return *v ? "true" : "false";
+        };
+        auto boolJson = [](bool b) -> const char* { return b ? "true" : "false"; };
+
+        std::ostringstream js;
+        js << "{\n";
+        js << "  \"version\": \"1.0\",\n";
+        js << "  \"exportedAt\": \"" << EscapeJson(GetCurrentRealTimestamp("%Y-%m-%d %H:%M:%S")) << "\",\n";
+        js << "  \"trigger\": \"" << EscapeJson(triggerReason) << "\",\n";
+        js << "  \"gameDate\": \"" << EscapeJson(gameDateStr) << "\",\n";
+        js << "  \"gameYear\": " << gameYear << ",\n";
+        js << "  \"gameMonth\": " << gameMonth << ",\n";
+        js << "  \"gameDay\": " << gameDay << ",\n";
+        js << "  \"daysPassed\": " << daysPassed << ",\n";
+        js << "  \"realDate\": \"" << EscapeJson(realDateStr) << "\",\n";
+        js << "  \"realDay\": " << realDayNum << ",\n";
+        js << "  \"dayLabel\": \"" << EscapeJson(dayLabelStr) << "\",\n";
+        js << "  \"waxDate\": \"4E " << gameYear << "\",\n";
+
+        js << "  \"installedDlc\": {\n";
+        js << "    \"dawnguard\": " << boolJson(dlcDawnguard) << ",\n";
+        js << "    \"hearthfire\": " << boolJson(dlcHearthfire) << ",\n";
+        js << "    \"dragonborn\": " << boolJson(dlcDragonborn) << "\n";
+        js << "  },\n";
+
+        js << "  \"installedMods\": {\n";
+        js << "    \"lotd\": " << boolJson(modLotd) << ",\n";
+        js << "    \"hof\": " << boolJson(modHof) << ",\n";
+        js << "    \"advGuild\": " << boolJson(modAdvGuild) << ",\n";
+        js << "    \"vigilant\": " << boolJson(modVigilant) << ",\n";
+        js << "    \"alternatePerspective\": " << boolJson(modAlternatePerspective) << ",\n";
+        for (size_t i = 0; i < kCCHouses.size(); ++i) {
+            const auto& cc = kCCHouses[i];
+            js << "    \"" << cc.key << "\": " << boolJson(ccModInstalled[cc.key]);
+            if (i + 1 < kCCHouses.size()) js << ",";
+            js << "\n";
+        }
+        js << "  },\n";
+
+        js << "  \"localizedNames\": {\n";
+        {
+            size_t locIdx = 0;
+            for (const auto& [k, v] : localizedRes.entries) {
+                js << "    \"" << EscapeJson(k) << "\": \"" << EscapeJson(v) << "\"";
+                if (++locIdx < localizedRes.entries.size()) js << ",";
+                js << "\n";
+            }
+        }
+        js << "  },\n";
+
+        js << "  \"character\": {\n";
+        js << "    \"name\": \"" << EscapeJson(playerName) << "\",\n";
+        js << "    \"gender\": \"" << genderStr << "\",\n";
+        js << "    \"race\": \"" << EscapeJson(raceName) << "\",\n";
+        js << "    \"level\": " << level << ",\n";
+        js << "    \"currentLocation\": \"" << EscapeJson(currentLoc) << "\",\n";
+        js << "    \"topSkills\": [\"" << EscapeJson(sortedSkills[0].name) << "\", \"" << EscapeJson(sortedSkills[1].name) << "\"],\n";
+        js << "    \"skillCap\": " << skillCapCopy.defaultCap << ",\n";
+        js << "    \"uncapperDetected\": " << boolJson(skillCapCopy.uncapperDetected) << ",\n";
+        js << "    \"mastered100Skills\": [";
+        for (size_t i = 0; i < mastered100Skills.size(); ++i) {
+            if (i > 0) js << ", ";
+            js << "\"" << EscapeJson(mastered100Skills[i]) << "\"";
+        }
+        js << "],\n";
+        js << "    \"cappedSkills\": [";
+        for (size_t i = 0; i < cappedSkills.size(); ++i) {
+            if (i > 0) js << ", ";
+            js << "\"" << EscapeJson(cappedSkills[i]) << "\"";
+        }
+        js << "],\n";
+        if (!portraitDataUrl.empty()) {
+            js << "    \"portraitBase64\": \"" << EscapeJson(portraitDataUrl) << "\",\n";
+        }
+        if (!saveScreenshotDataUrl.empty()) {
+            js << "    \"saveScreenshotBase64\": \"" << EscapeJson(saveScreenshotDataUrl) << "\",\n";
+        }
+        js << "    \"combatStats\": {\n";
+        js << "      \"attackDamage\": " << attackDamage << ",\n";
+        js << "      \"armorRating\": " << armorRating << ",\n";
+        js << "      \"magicResist\": " << magicResist << ",\n";
+        js << "      \"fireResist\": " << fireResist << ",\n";
+        js << "      \"frostResist\": " << frostResist << ",\n";
+        js << "      \"shockResist\": " << shockResist << ",\n";
+        js << "      \"maxHealth\": " << maxHealth << ",\n";
+        js << "      \"maxMagicka\": " << maxMagicka << ",\n";
+        js << "      \"maxStamina\": " << maxStamina << "\n";
+        js << "    },\n";
+        js << "    \"equipment\": {\n";
+        js << "      \"rightHand\": \"" << EscapeJson(eqRight) << "\",\n";
+        js << "      \"leftHand\": \"" << EscapeJson(eqLeft) << "\",\n";
+        js << "      \"head\": \"" << EscapeJson(eqHead) << "\",\n";
+        js << "      \"body\": \"" << EscapeJson(eqBody) << "\",\n";
+        js << "      \"hands\": \"" << EscapeJson(eqHands) << "\",\n";
+        js << "      \"feet\": \"" << EscapeJson(eqFeet) << "\",\n";
+        js << "      \"amulet\": \"" << EscapeJson(eqAmulet) << "\",\n";
+        js << "      \"ring\": \"" << EscapeJson(eqRing) << "\"\n";
+        js << "    },\n";
+        js << "    \"blessings\": {\n";
+        js << "      \"companions\": [";
+        for (size_t i = 0; i < companions.size(); ++i) {
+            if (i > 0) js << ", ";
+            js << "\"" << EscapeJson(companions[i]) << "\"";
+        }
+        js << "],\n";
+        js << "      \"standingStone\": \"" << EscapeJson(standingStone) << "\",\n";
+        js << "      \"shrineBlessing\": \"" << EscapeJson(shrineBlessing) << "\",\n";
+        js << "      \"wintersunInstalled\": " << boolJson(modWintersun) << ",\n";
+        js << "      \"wintersunDeity\": \"" << EscapeJson(wintersunDeity) << "\",\n";
+        js << "      \"wintersunFavor\": " << wintersunFavor << "\n";
+        js << "    }\n";
+        js << "  },\n";
+
+        js << "  \"journeyStats\": {\n";
+        js << "    \"locationsDiscovered\": " << statLocs << ",\n";
+        js << "    \"adventuresCompleted\": " << grandTotalCompleted << ",\n";
+        js << "    \"dragonsSlain\": " << statDragons << ",\n";
+        js << "    \"gold\": " << statGold << ",\n";
+        js << "    \"bounty\": " << totalBounty << ",\n";
+        js << "    \"bountyUnknown\": " << boolJson(bountyUnknown) << ",\n";
+        js << "    \"adoptedChildren\": " << statAdopted << ",\n";
+        js << "    \"adoptedChildrenUnknown\": " << boolJson(adoptedUnknown) << ",\n";
+        js << "    \"skillBooksRead\": " << statSkillBooks << "\n";
+        js << "  },\n";
+
+        js << "  \"housing\": {\n";
+        js << "    \"vanilla\": {\n";
+        js << "      \"whiterun\": " << optBoolJson(vanillaHouses["whiterun"]) << ",\n";
+        js << "      \"riften\": " << optBoolJson(vanillaHouses["riften"]) << ",\n";
+        js << "      \"markarth\": " << optBoolJson(vanillaHouses["markarth"]) << ",\n";
+        js << "      \"windhelm\": " << optBoolJson(vanillaHouses["windhelm"]) << ",\n";
+        js << "      \"solitude\": " << optBoolJson(vanillaHouses["solitude"]) << ",\n";
+        js << "      \"falkreath\": " << optBoolJson(vanillaHouses["falkreath"]) << ",\n";
+        js << "      \"morthal\": " << optBoolJson(vanillaHouses["morthal"]) << ",\n";
+        js << "      \"dawnstar\": " << optBoolJson(vanillaHouses["dawnstar"]) << ",\n";
+        js << "      \"solstheim\": " << optBoolJson(vanillaHouses["solstheim"]) << "\n";
+        js << "    },\n";
+        js << "    \"cc\": {\n";
+        for (size_t i = 0; i < kCCHouses.size(); ++i) {
+            const auto& cc = kCCHouses[i];
+            js << "      \"" << cc.key << "\": " << optBoolJson(ccHouses[cc.key]);
+            if (i + 1 < kCCHouses.size()) js << ",";
+            js << "\n";
+        }
+        js << "    }\n";
+        js << "  },\n";
+
+        js << "  \"skills\": {\n";
+        for (size_t i = 0; i < skillVals.size(); ++i) {
+            js << "    \"" << EscapeJson(skillVals[i].name) << "\": " << skillVals[i].baseVal;
+            if (i + 1 < skillVals.size()) js << ",";
+            js << "\n";
+        }
+        js << "  },\n";
+
+        js << "  \"joinedFactions\": [\n";
+        for (size_t i = 0; i < cleanFactions.size(); ++i) {
+            const auto& cf = cleanFactions[i];
+            js << "    {\"name\": \"" << EscapeJson(cf.name) << "\", \"rank\": " << cf.rank
+               << ", \"rankTitle\": \"" << EscapeJson(cf.rankTitle) << "\", \"source\": \"" << EscapeJson(cf.sourceMod) << "\"}";
+            if (i + 1 < cleanFactions.size()) js << ",";
+            js << "\n";
+        }
+        js << "  ],\n";
+
+        js << "  \"collections\": {\n";
+        js << "    \"lotd\": {\"current\": " << (lotdCount >= 0 ? lotdCount : 0) << ", \"total\": " << (lotdMax > 0 ? lotdMax : 0) << "},\n";
+        js << "    \"hof\": {\"current\": " << hofTccCount << ", \"total\": " << hofTccTotal << "},\n";
+        js << "    \"tccAll\": {\"current\": " << tccSumCount << ", \"total\": " << tccSumTotal << "}\n";
+        js << "  },\n";
+
+        js << "  \"location\": {\n";
+        js << "    \"name\": \"" << EscapeJson(featuredLocName) << "\",\n";
+        js << "    \"terrainType\": \"" << EscapeJson(featuredTerrain) << "\",\n";
+        js << "    \"terrainLabel\": \"" << EscapeJson(featuredTerrainLabel) << "\",\n";
+        js << "    \"sessionDiscovered\": [";
+        for (size_t i = 0; i < sessionDiscoveredLocs.size(); ++i) {
+            if (i > 0) js << ", ";
+            js << "\"" << EscapeJson(sessionDiscoveredLocs[i]) << "\"";
+        }
+        js << "]\n";
+        js << "  },\n";
+
+        js << "  \"adventures\": {\n";
+        for (size_t cIdx = 0; cIdx < order.size(); ++cIdx) {
+            auto cat = order[cIdx];
+            const auto& b = buckets[cat];
+            js << "    \"" << CategoryToTag(cat) << "\": {\n";
+            js << "      \"sessionCompleted\": " << b.sessionCompleted << ",\n";
+            js << "      \"totalCompleted\": " << b.totalCompleted << ",\n";
+            js << "      \"active\": [\n";
+            for (size_t i = 0; i < b.activeQuests.size(); ++i) {
+                const auto& qs = b.activeQuests[i];
+                js << "        {\"name\": \"" << EscapeJson(qs.name) << "\", \"objectives\": [";
+                bool firstObj = true;
+                for (const auto& o : qs.activeObjectives) {
+                    if (!firstObj) js << ", ";
+                    js << "{\"text\": \"" << EscapeJson(o) << "\", \"done\": false}";
+                    firstObj = false;
+                }
+                for (const auto& o : qs.completedObjectives) {
+                    if (!firstObj) js << ", ";
+                    js << "{\"text\": \"" << EscapeJson(o) << "\", \"done\": true}";
+                    firstObj = false;
+                }
+                js << "]}";
+                if (i + 1 < b.activeQuests.size()) js << ",";
+                js << "\n";
+            }
+            js << "      ],\n";
+            js << "      \"newlyReceived\": [";
+            for (size_t i = 0; i < b.newlyReceived.size(); ++i) {
+                if (i > 0) js << ", ";
+                js << "\"" << EscapeJson(b.newlyReceived[i]) << "\"";
+            }
+            js << "],\n";
+            js << "      \"completedThisSession\": [";
+            for (size_t i = 0; i < b.completedThisSession.size(); ++i) {
+                if (i > 0) js << ", ";
+                js << "\"" << EscapeJson(b.completedThisSession[i]) << "\"";
+            }
+            js << "]\n";
+            js << "    }";
+            if (cIdx + 1 < order.size()) js << ",";
+            js << "\n";
+        }
+        js << "  },\n";
+
+        js << "  \"rumorFlags\": {\n";
+        js << "    \"mq101Done\": " << boolJson(rfMq101Done) << ",\n";
+        js << "    \"mq103Done\": " << boolJson(rfMq103Done) << ",\n";
+        js << "    \"mq105Done\": " << boolJson(rfMq105Done) << ",\n";
+        js << "    \"mq201Done\": " << boolJson(rfMq201Done) << ",\n";
+        js << "    \"mq201Active\": " << boolJson(rfMq201Active) << ",\n";
+        js << "    \"mq301Started\": " << boolJson(rfMq301Started) << ",\n";
+        js << "    \"mq305Done\": " << boolJson(rfMq305Done) << ",\n";
+        js << "    \"dawnguardStarted\": " << boolJson(rfDawnguardStarted) << ",\n";
+        js << "    \"hallOfVigilantVisited\": " << boolJson(rfHallVisited) << ",\n";
+        js << "    \"db01Done\": " << boolJson(rfDb01Done) << ",\n";
+        js << "    \"dbJoined\": " << boolJson(rfDbJoined) << ",\n";
+        js << "    \"dbDestroyed\": " << boolJson(dbDestroyed) << ",\n";
+        js << "    \"dbWeddingDone\": " << boolJson(rfDbWeddingDone) << ",\n";
+        js << "    \"dbNilsineDead\": " << boolJson(rfDbNilsineDead) << ",\n";
+        js << "    \"cwFinaleDone\": " << boolJson(rfCwFinaleDone) << ",\n";
+        js << "    \"truceDone\": " << boolJson(rfTruceDone) << ",\n";
+        js << "    \"da05Started\": " << boolJson(rfDa05Started) << ",\n";
+        js << "    \"da05Done\": " << boolJson(rfDa05Done) << ",\n";
+        js << "    \"bloatedGrottoVisited\": " << boolJson(rfBloatedVisited) << ",\n";
+        js << "    \"ciceroCartDone\": " << boolJson(rfCiceroDone) << ",\n";
+        js << "    \"narfiQuestDone\": " << boolJson(rfNarfiDone) << ",\n";
+        js << "    \"narfiContractDone\": " << boolJson(rfNarfiContractDone) << ",\n";
+        js << "    \"spicedWineDone\": " << boolJson(rfSpicedWineDone) << ",\n";
+        js << "    \"bloodOnIceDone\": " << boolJson(rfBloodOnIceDone) << ",\n";
+        js << "    \"vigilantStarted\": " << boolJson(vigilantStarted) << "\n";
+        js << "  },\n";
+
+        js << "  \"achievementProgress\": {\n";
+        js << "    \"daedricDone\": " << daedricDone << ",\n";
+        js << "    \"daedricTotal\": 15,\n";
+        js << "    \"daedricMissed\": [";
+        for (size_t i = 0; i < daedricMissed.size(); ++i) {
+            if (i > 0) js << ", ";
+            js << "\"" << EscapeJson(daedricMissed[i]) << "\"";
+        }
+        js << "],\n";
+        js << "    \"daedricHints\": [";
+        for (size_t i = 0; i < daedricHints.size(); ++i) {
+            if (i > 0) js << ", ";
+            js << "\"" << EscapeJson(daedricHints[i]) << "\"";
+        }
+        js << "],\n";
+        js << "    \"darkBrotherhoodDestroyed\": " << boolJson(dbDestroyed) << ",\n";
+        js << "    \"warHeroMissed\": " << boolJson(warHeroMissed) << ",\n";
+        js << "    \"maxSkill\": " << maxSkillVal << ",\n";
+        js << "    \"skillsOver100\": " << skillsOver100 << "\n";
+        js << "  },\n";
+
+        js << "  \"achievementStates\": {\n";
+        size_t achIdx = 0;
+        for (const auto& [id, st] : achStates) {
+            js << "    \"" << EscapeJson(id) << "\": {\"done\": " << boolJson(st.done)
+               << ", \"failed\": " << boolJson(st.failed)
+               << ", \"current\": " << st.current
+               << ", \"untracked\": " << boolJson(st.untracked) << "}";
+            if (++achIdx < achStates.size()) js << ",";
+            js << "\n";
+        }
+        js << "  },\n";
+
+        js << "  \"ebonyBlade\": {\n";
+        js << "    \"kills\": " << ebonyBladeKillsCopy << ",\n";
+        js << "    \"victims\": [\n";
+        for (size_t i = 0; i < ebonyBladeVictimsCopy.size(); ++i) {
+            const auto& v = ebonyBladeVictimsCopy[i];
+            js << "      {\"name\": \"" << EscapeJson(v.name)
+               << "\", \"location\": \"" << EscapeJson(v.location)
+               << "\", \"gameDate\": \"" << EscapeJson(v.gameDate) << "\"}";
+            if (i + 1 < ebonyBladeVictimsCopy.size()) js << ",";
+            js << "\n";
+        }
+        js << "    ]\n";
+        js << "  },\n";
+
+        js << "  \"fallenCompanions\": [\n";
+        for (size_t i = 0; i < fallenCompanionsCopy.size(); ++i) {
+            const auto& f = fallenCompanionsCopy[i];
+            js << "    {\"name\": \"" << EscapeJson(f.name)
+               << "\", \"location\": \"" << EscapeJson(f.location)
+               << "\", \"gameDate\": \"" << EscapeJson(f.gameDate) << "\"}";
+            if (i + 1 < fallenCompanionsCopy.size()) js << ",";
+            js << "\n";
+        }
+        js << "  ],\n";
+
+        js << "  \"chronicle\": [\n";
+        for (size_t i = 0; i < chronicleCopy.size(); ++i) {
+            const auto& ce = chronicleCopy[i];
+            js << "    {\"kind\": \"" << EscapeJson(ce.kind)
+               << "\", \"gameDate\": \"" << EscapeJson(ce.gameDate)
+               << "\", \"title\": \"" << EscapeJson(ce.title)
+               << "\", \"detail\": \"" << EscapeJson(ce.detail)
+               << "\", \"tag\": \"" << EscapeJson(ce.tag) << "\"}";
+            if (i + 1 < chronicleCopy.size()) js << ",";
+            js << "\n";
+        }
+        js << "  ]\n";
+        js << "}\n";
+
+        res.ok = true;
+        res.playerName = std::move(playerName);
+        res.safePlayerName = std::move(safePlayerName);
+        res.jsonContent = js.str();
+        return res;
+    }
+// ==================== [END OF PART 11 / 12] ====================
+// ==================== [START OF PART 12 / 12] ====================
+    void ExportJournalSnapshot(const char* triggerReason)
+    {
+        SKSE::log::info("ExportJournalSnapshot start ({})", triggerReason);
+        auto snap = BuildJournalSnapshot(triggerReason, true);
+        if (!snap.ok) {
+            return;
+        }
+
+        try {
+            auto outDir = GetOutputDirectorySafe();
+            std::filesystem::create_directories(outDir);
+
+            std::string stamp;
+            {
+                std::lock_guard<std::mutex> lock(g_state.mtx);
+                stamp = g_state.sessionStamp;
+            }
+            if (stamp.empty()) {
+                stamp = GetBusinessDayKey();
+            }
+            std::string txtSuffix = SanitizeFilename(LStr("txtfilesuffix", "Journal"));
+            std::string txtNameUtf8 = stamp + "_" + snap.safePlayerName + "_" + txtSuffix + ".txt";
+            std::string jsonNameUtf8 = snap.safePlayerName + "_journal_data.json";
+
+            auto txtFile = outDir / JournalPaths::Utf8ToPath(txtNameUtf8);
+            auto jsonFile = outDir / JournalPaths::Utf8ToPath(jsonNameUtf8);
+
+            {
+                std::ofstream ofs(txtFile, std::ios::out | std::ios::binary | std::ios::trunc);
+                if (ofs.is_open()) {
+                    ofs.write(snap.txtContent.data(), static_cast<std::streamsize>(snap.txtContent.size()));
+                    ofs.close();
+                    SKSE::log::info("Exported TXT: {}", JournalPaths::PathToUtf8(txtFile));
+                }
+            }
+            {
+                std::ofstream ofs(jsonFile, std::ios::out | std::ios::binary | std::ios::trunc);
+                if (ofs.is_open()) {
+                    ofs.write(snap.jsonContent.data(), static_cast<std::streamsize>(snap.jsonContent.size()));
+                    ofs.close();
+                    SKSE::log::info("Exported JSON: {}", JournalPaths::PathToUtf8(jsonFile));
+                }
+            }
+        } catch (const std::exception& e) {
+            SKSE::log::error("Exception while exporting journal: {}", e.what());
+        } catch (...) {
+            SKSE::log::error("Unknown exception while exporting journal.");
+        }
+    }
+
+    // --------------------------------------------------------
+    // Prisma UI Integration (debounce, menu collision guard, graceful fallback)
+    // --------------------------------------------------------
+    void ReloadHotkeyConfig()
+    {
+        auto cfg = JournalPaths::GetHotkeyConfig();
+        {
+            std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+            g_hotkeyCfg = cfg;
+        }
+        SKSE::log::info("INI loaded: prismaUI={}, pause={}, autoPortrait={}, autoAi={}, key={} (scan=0x{:X})",
+            cfg.enablePrismaUI, cfg.pauseGameOnOpen, cfg.enableAutoPortrait, cfg.enableAiAutoOverlay,
+            cfg.displayLabel, cfg.toggleScanCode);
+    }
+
+    bool IsGameplayUiAvailable()
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* ui = RE::UI::GetSingleton();
+        if (!player || !ui) {
+            return false;
+        }
+        // Block hotkey during text input (RaceMenu name, enchanting, SkyUI search, etc.)
+        if (IsTextEntryActiveCompileSafe(RE::ControlMap::GetSingleton())) {
+            return false;
+        }
+        // Block while game is already paused by another menu
+        if (ui->GameIsPaused()) {
+            return false;
+        }
+        // Explicit modal menu blocklist for unpaused-menu mods (e.g. Skyrim Souls)
+        static constexpr std::array<std::string_view, 21> kBlockingMenus = {{
+            RE::MainMenu::MENU_NAME,
+            RE::LoadingMenu::MENU_NAME,
+            RE::Console::MENU_NAME,
+            RE::FaderMenu::MENU_NAME,
+            RE::JournalMenu::MENU_NAME,
+            RE::RaceSexMenu::MENU_NAME,
+            RE::DialogueMenu::MENU_NAME,
+            RE::InventoryMenu::MENU_NAME,
+            RE::MagicMenu::MENU_NAME,
+            RE::MapMenu::MENU_NAME,
+            RE::ContainerMenu::MENU_NAME,
+            RE::BarterMenu::MENU_NAME,
+            RE::CraftingMenu::MENU_NAME,
+            RE::LockpickingMenu::MENU_NAME,
+            RE::BookMenu::MENU_NAME,
+            RE::MessageBoxMenu::MENU_NAME,
+            RE::SleepWaitMenu::MENU_NAME,
+            RE::LevelUpMenu::MENU_NAME,
+            RE::StatsMenu::MENU_NAME,
+            RE::TweenMenu::MENU_NAME,
+            RE::GiftMenu::MENU_NAME
+        }};
+        for (const auto& menuName : kBlockingMenus) {
+            if (ui->IsMenuOpen(menuName)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void CloseJournalUIMainThread()
+    {
+        g_pendingOpen.store(false);
+        if (g_prismaUI && g_journalView != 0 && g_prismaUI->IsValid(g_journalView)) {
+            if (g_prismaUI->HasFocus(g_journalView)) {
+                g_prismaUI->Unfocus(g_journalView);
+            }
+            g_prismaUI->Hide(g_journalView);
+        }
+        g_journalOpen.store(false);
+    }
+
+    void OpenJournalUIMainThread()
+    {
+        // Guard against duplicate Focus() calls
+        if (g_journalOpen.load()) {
+            return;
+        }
+        if (!g_prismaUI || g_journalView == 0 || !g_prismaUI->IsValid(g_journalView)) {
+            return;
+        }
+        if (!IsGameplayUiAvailable()) {
+            return;
+        }
+        if (!g_prismaDomReady.load()) {
+            g_pendingOpen.store(true);
+            SKSE::log::info("PrismaUI DOM not ready yet; queued open request.");
+            return;
+        }
+        if (g_prismaUI->HasAnyActiveFocus()) {
+            return;
+        }
+
+        bool pauseGame = true;
+        bool enableAi = true;
+        {
+            std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+            pauseGame = g_hotkeyCfg.pauseGameOnOpen;
+            enableAi = g_hotkeyCfg.enableAiAutoOverlay;
+        }
+
+        std::string triggerLabel = LStr("triggeringameview", "In-Game Live View");
+        auto snap = BuildJournalSnapshot(triggerLabel.c_str(), false);
+        if (!snap.ok) {
+            return;
+        }
+
+        std::string aiJson;
+        if (enableAi) {
+            bool aiTooLarge = false;
+            aiJson = JournalPaths::LoadAiOverrideJson(GetOutputDirectorySafe(), snap.safePlayerName, &aiTooLarge);
+            if (aiTooLarge) {
+                SKSE::log::warn("AI overlay JSON exceeds 512KB limit; skipped.");
+            }
+        }
+
+        std::string js;
+        js.reserve(snap.jsonContent.size() + aiJson.size() + 256);
+        js += "try{if(window.SkyrimJournalBridge){window.SkyrimJournalBridge.setIngameMode(true);window.SkyrimJournalBridge.loadFromGameJson(\"";
+        js += EscapeJsString(snap.jsonContent);
+        js += "\",\"";
+        if (!aiJson.empty()) {
+            js += EscapeJsString(aiJson);
+        }
+        js += "\");}}catch(e){console.error(e);}";
+
+        g_prismaUI->Invoke(g_journalView, js.c_str());
+        g_prismaUI->Show(g_journalView);
+        if (!g_prismaUI->HasFocus(g_journalView)) {
+            g_prismaUI->Focus(g_journalView, pauseGame);
+        }
+        g_journalOpen.store(true);
+    }
+
+    void OnJSCloseRequested(const char*)
+    {
+        if (!g_journalOpen.load()) {
+            return;
+        }
+        if (auto* task = SKSE::GetTaskInterface()) {
+            task->AddTask([]() { CloseJournalUIMainThread(); });
+        } else {
+            CloseJournalUIMainThread();
+        }
+    }
+
+    void OnJournalDomReady(PrismaView a_view)
+    {
+        SKSE::log::info("PrismaUI DOM ready (view={}).", a_view);
+        g_prismaDomReady.store(true);
+        if (g_prismaUI && g_prismaUI->IsValid(a_view)) {
+            g_prismaUI->RegisterJSListener(a_view, "skyrimCloseJournal", OnJSCloseRequested);
+            g_prismaUI->Invoke(a_view, "if(window.SkyrimJournalBridge){window.SkyrimJournalBridge.setIngameMode(true);}");
+            if (g_pendingOpen.exchange(false)) {
+                if (auto* task = SKSE::GetTaskInterface()) {
+                    task->AddTask([]() { OpenJournalUIMainThread(); });
+                }
+            } else {
+                g_prismaUI->Hide(a_view);
+            }
+        }
+    }
+
+    void InitializePrismaUI()
+    {
+        bool enableUI = true;
+        {
+            std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+            enableUI = g_hotkeyCfg.enablePrismaUI;
+        }
+        if (!enableUI) {
+            SKSE::log::info("PrismaUI disabled via INI (EnablePrismaUI = false).");
+            return;
+        }
+
+        g_prismaUI = static_cast<PRISMA_UI_API::IVPrismaUI1*>(
+            PRISMA_UI_API::RequestPluginAPI(PRISMA_UI_API::InterfaceVersion::V1));
+        if (!g_prismaUI) {
+            SKSE::log::info("PrismaUI.dll not detected; running in file-export only mode.");
+            return;
+        }
+
+        g_journalView = g_prismaUI->CreateView("SkyrimAdventureJournal/index.html", OnJournalDomReady);
+        if (g_journalView != 0 && g_prismaUI->IsValid(g_journalView)) {
+            g_prismaUI->Hide(g_journalView);
+            SKSE::log::info("PrismaUI journal view created successfully (view={}).", g_journalView);
+        } else {
+            SKSE::log::warn("PrismaUI CreateView failed; check Data\\PrismaUI\\views\\SkyrimAdventureJournal\\index.html");
+            g_journalView = 0;
+        }
+    }
+
+    class JournalInputListener : public RE::BSTEventSink<RE::InputEvent*>
+    {
+    public:
+        static JournalInputListener* GetSingleton()
+        {
+            static JournalInputListener singleton;
+            return &singleton;
+        }
+
+        RE::BSEventNotifyControl ProcessEvent(
+            RE::InputEvent* const* a_event,
+            RE::BSTEventSource<RE::InputEvent*>*) override
+        {
+            if (!a_event || !g_prismaUI || g_journalView == 0) {
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            JournalPaths::HotkeyConfig cfg;
+            {
+                std::lock_guard<std::mutex> lock(g_hotkeyMtx);
+                cfg = g_hotkeyCfg;
+            }
+            if (!cfg.enablePrismaUI || cfg.toggleScanCode == 0) {
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            for (auto* ev = *a_event; ev; ev = ev->next) {
+                if (ev->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) {
+                    continue;
+                }
+                auto* btn = ev->AsButtonEvent();
+                if (!btn || !btn->IsDown() || btn->GetDevice() != RE::INPUT_DEVICE::kKeyboard) {
+                    continue;
+                }
+
+                std::uint32_t scanCode = btn->GetIDCode();
+                bool isOpen = g_journalOpen.load();
+
+                if (isOpen && scanCode == 0x01) { // ESC
+                    std::int64_t nowMs = GetSteadyNowMs();
+                    std::int64_t prevMs = g_lastToggleMs.load();
+                    if ((nowMs - prevMs) >= kToggleDebounceMs && g_lastToggleMs.compare_exchange_strong(prevMs, nowMs)) {
+                        if (auto* task = SKSE::GetTaskInterface()) {
+                            task->AddTask([]() { CloseJournalUIMainThread(); });
+                        }
+                    }
+                    break;
+                }
+
+                if (scanCode == cfg.toggleScanCode && JournalPaths::IsModifierStateMatched(cfg)) {
+                    std::int64_t nowMs = GetSteadyNowMs();
+                    std::int64_t prevMs = g_lastToggleMs.load();
+                    if ((nowMs - prevMs) < kToggleDebounceMs || !g_lastToggleMs.compare_exchange_strong(prevMs, nowMs)) {
+                        break;
+                    }
+
+                    if (isOpen) {
+                        if (auto* task = SKSE::GetTaskInterface()) {
+                            task->AddTask([]() { CloseJournalUIMainThread(); });
+                        }
+                    } else if (IsGameplayUiAvailable()) {
+                        if (auto* task = SKSE::GetTaskInterface()) {
+                            task->AddTask([]() { OpenJournalUIMainThread(); });
+                        }
+                    }
+                    break;
+                }
+            }
+            return RE::BSEventNotifyControl::kContinue;
+        }
+    };
+
+    void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
+    {
+        if (!a_msg) {
+            return;
+        }
+        switch (a_msg->type) {
+        case SKSE::MessagingInterface::kDataLoaded:
+            ReloadHotkeyConfig();
+            ReloadStringsConfig();
+            ReloadSkillCapConfig();
+            if (auto* ui = RE::UI::GetSingleton()) {
+                ui->AddEventSink<RE::MenuOpenCloseEvent>(MenuInteractionListener::GetSingleton());
+                SKSE::log::info("Registered MenuInteractionListener.");
+            }
+            if (auto* locSource = RE::LocationDiscovery::GetEventSource()) {
+                locSource->AddEventSink(LocationDiscoveryListener::GetSingleton());
+                SKSE::log::info("Registered LocationDiscovery event sink.");
+            }
+            if (auto* scriptHolder = RE::ScriptEventSourceHolder::GetSingleton()) {
+                scriptHolder->AddEventSink<RE::TESQuestStageEvent>(QuestStageListener::GetSingleton());
+                scriptHolder->AddEventSink<RE::TESTrackedStatsEvent>(TrackedStatsListener::GetSingleton());
+                scriptHolder->AddEventSink<RE::TESDeathEvent>(DeathListener::GetSingleton());
+                SKSE::log::info("Registered QuestStage, TrackedStats, and Death event sinks.");
+            }
+            if (auto* inputMgr = RE::BSInputDeviceManager::GetSingleton()) {
+                inputMgr->AddEventSink(JournalInputListener::GetSingleton());
+                SKSE::log::info("Registered JournalInputListener.");
+            }
+            InitializePrismaUI();
+            break;
+
+        case SKSE::MessagingInterface::kPreLoadGame:
+            // Release focus/pause immediately on quickload or save load
+            CloseJournalUIMainThread();
+            break;
+
+        case SKSE::MessagingInterface::kNewGame:
+            CloseJournalUIMainThread();
+            ReloadHotkeyConfig();
+            ReloadStringsConfig();
+            CaptureSessionStart(true);
+            break;
+
+        case SKSE::MessagingInterface::kPostLoadGame:
+            CloseJournalUIMainThread();
+            ReloadHotkeyConfig();
+            ReloadStringsConfig();
+            CaptureSessionStart(false);
+            break;
+
+        case SKSE::MessagingInterface::kSaveGame:
+        {
+            ReloadHotkeyConfig();
+            ReloadStringsConfig();
+            std::string saveLabel = LStr("triggersavegame", "Game Saved");
+            ExportJournalSnapshot(saveLabel.c_str());
+            break;
+        }
+
+        default:
+            break;
+        }
+    }
+
+    void InitializeLogging()
+    {
+        try {
+            auto path = SKSE::log::log_directory();
+            if (!path) {
+                return;
+            }
+            *path /= L"SkyrimAdventureJournal.log";
+
+            std::string sinkPath;
+            try {
+                sinkPath = path->string();
+            } catch (...) {
+                sinkPath = JournalPaths::PathToUtf8(*path);
+            }
+            if (sinkPath.empty()) {
+                return;
+            }
+
+            auto sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>(sinkPath, true);
+            auto log = std::make_shared<spdlog::logger>("global log", std::move(sink));
+            log->set_level(spdlog::level::info);
+            log->flush_on(spdlog::level::info);
+            spdlog::set_default_logger(std::move(log));
+        } catch (...) {
+            // Prevent startup CTD on non-ANSI paths or permission errors
+        }
+    }
+}
+
+SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
+{
+    SKSE::Init(a_skse);
+    InitializeLogging();
+
+    SKSE::log::info("SkyrimAdventureJournal v1.0 (Global/EN Base) loaded!");
+
+    if (auto* serialization = SKSE::GetSerializationInterface()) {
+        serialization->SetUniqueID(kSerializationUniqueID);
+        serialization->SetSaveCallback(OnSerializationSave);
+        serialization->SetLoadCallback(OnSerializationLoad);
+        serialization->SetRevertCallback(OnSerializationRevert);
+        SKSE::log::info("Registered SKSE Cosave serialization callbacks.");
+    }
+
+    if (auto* messaging = SKSE::GetMessagingInterface()) {
+        messaging->RegisterListener(OnSKSEMessage);
+    }
+
+    return true;
+}
+// ==================== [END OF PART 12 / 12] ====================
