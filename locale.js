@@ -1458,11 +1458,11 @@ window.SAJ_LOCALE = {
       timingMissed: "After 'Innocence Lost'",
       timingActive: "Before finishing 'Innocence Lost'",
       textMissedF:
-        "Once that dark contract in Windhelm wrapped up, the peculiar jester and his broken wagon north of {loc_whiterun} slipped right back into the mist.",
+        "Once that dark contract in {loc_windhelm} wrapped up, the peculiar jester and his broken wagon north of {loc_whiterun} slipped right back into the mist.",
       textMissedM:
         "Following 'Innocence Lost', the broken wagon outside {loc_loreius_farm} is gone. That encounter only waits before ties with the Brotherhood begin.",
       textActiveF:
-        "Some eccentric jester is stuck fussing over a busted wagon wheel outside {loc_loreius_farm} north of {loc_whiterun}! He disappears once Windhelm's boy gets his wish ('Innocence Lost'), so it's worth peeking in on the way north.",
+        "Some eccentric jester is stuck fussing over a busted wagon wheel outside {loc_loreius_farm} north of {loc_whiterun}! He disappears once {loc_windhelm}'s boy gets his wish ('Innocence Lost'), so it's worth peeking in on the way north.",
       textActiveM:
         "An odd traveler stands beside a broken wagon along the road by {loc_loreius_farm} north of {loc_whiterun}. The cart vanishes once 'Innocence Lost' is completed, making it worth checking early."
     },
@@ -1612,7 +1612,7 @@ window.SAJ_LOCALE = {
       dbDestroyed:
         "Eliminated {npc_astrid} in the Abandoned Shack, extinguishing the Dark Brotherhood. Reloading a save prior to the shack is required for the Brotherhood storyline.",
       warHeroMissed:
-        "The key fort changed hands through the High Hrothgar peace council without a battle. Reloading a save before the truce is required for War Hero."
+        "The key fort changed hands through the {loc_high_hrothgar} peace council without a battle. Reloading a save before the truce is required for War Hero."
     },
 
     /* 75 Official Skyrim Achievements (Base 50 + Dawnguard 10 + Hearthfire 5 + Dragonborn 10) */
