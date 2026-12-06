@@ -996,7 +996,56 @@
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
-  .faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
+.faction-speaker { font-family: var(--font-sans); font-size: 9.5px; color: var(--ink-muted); text-align: right; line-height: 1.2; }
+  .faction-head-right {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .faction-hide-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    border: 1px solid rgba(154, 124, 82, 0.52);
+    background: rgba(235, 221, 194, 0.72);
+    color: var(--ink-muted);
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .faction-hide-btn:hover {
+    background: #8b2626;
+    border-color: #8b2626;
+    color: #fff2e6;
+  }
+  .faction-restore-btn {
+    background: rgba(235, 220, 190, 0.85);
+    color: #6b241d;
+    border: 1px solid rgba(166, 76, 62, 0.58);
+    border-radius: 4px;
+    padding: 2.5px 8px;
+    font-family: var(--font-sans);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.25;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background 0.12s, color 0.12s, border-color 0.12s;
+  }
+  .faction-restore-btn:hover {
+    background: #7c2424;
+    border-color: #7c2424;
+    color: #fff2e6;
+  }
 
   /* ================= Spread 3: Newly Discovered Places + Field Diary ================= */
   .visited-panel {
@@ -1944,6 +1993,7 @@ const EMBEDDED_PORTRAIT_DATA = "";
 
 const STORAGE_PORTRAIT_KEY = "saj_global_portrait_v1";
 const STORAGE_MANUAL_ACH_KEY = "saj_global_manual_ach_v1";
+const STORAGE_HIDDEN_FACTIONS_KEY = "saj_global_hidden_factions_v1";
 
 /* =========================================================================
    1. Locale Engine (window.SAJ_LOCALE) + Order-Independent Placeholder Formatter
@@ -2511,7 +2561,101 @@ function toggleManualAchievement(achId) {
   const stateLabel = map[key]
     ? t("ui.status.achStateDone", "Completed")
     : t("ui.status.achStateManual", "Incomplete (Manual)");
-  setStatus(t("ui.status.achManualToggled", { state: stateLabel }, "Achievement status changed to '{state}'."));
+setStatus(t("ui.status.achManualToggled", { state: stateLabel }, "Achievement status changed to '{state}'."));
+}
+
+/* =========================================================================
+   5B. Mod Faction Hide / Restore Storage (Per-Character)
+   ========================================================================= */
+let memoryHiddenFactionsMap = null;
+
+function loadHiddenFactionsMap() {
+  try {
+    const raw = localStorage.getItem(STORAGE_HIDDEN_FACTIONS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        memoryHiddenFactionsMap = parsed;
+        return parsed;
+      }
+    }
+  } catch (e) { /* ignore storage errors */ }
+  return memoryHiddenFactionsMap && typeof memoryHiddenFactionsMap === "object"
+    ? memoryHiddenFactionsMap
+    : {};
+}
+
+function saveHiddenFactionsMap(map) {
+  memoryHiddenFactionsMap = map;
+  try {
+    localStorage.setItem(STORAGE_HIDDEN_FACTIONS_KEY, JSON.stringify(map));
+  } catch (e) { /* ignore storage errors */ }
+}
+
+function getHiddenFactionCharKey(data) {
+  return String(data?.character?.name || "default").trim();
+}
+
+function getFactionHideId(f) {
+  return String(f?.key || f?.name || "").trim().toLowerCase();
+}
+
+function getHiddenFactionSet(data) {
+  const map = loadHiddenFactionsMap();
+  const list = map[getHiddenFactionCharKey(data)];
+  return new Set(Array.isArray(list) ? list : []);
+}
+
+function getVisibleFactions(data) {
+  const all = Array.isArray(data?.factions) ? data.factions : [];
+  const hidden = getHiddenFactionSet(data);
+  if (hidden.size === 0) return all;
+  return all.filter(f => !(f.hideable && hidden.has(getFactionHideId(f))));
+}
+
+function getHiddenFactionsCount(data) {
+  const all = Array.isArray(data?.factions) ? data.factions : [];
+  const hidden = getHiddenFactionSet(data);
+  if (hidden.size === 0) return 0;
+  return all.filter(f => f.hideable && hidden.has(getFactionHideId(f))).length;
+}
+
+function hideModFaction(btn) {
+  const id = String(btn?.dataset?.factionId || "").trim().toLowerCase();
+  const displayName = String(btn?.dataset?.factionName || id).trim();
+  if (!id) return;
+
+  const map = loadHiddenFactionsMap();
+  const charKey = getHiddenFactionCharKey(currentData);
+  const arr = Array.isArray(map[charKey]) ? [...map[charKey]] : [];
+  if (!arr.includes(id)) arr.push(id);
+  map[charKey] = arr;
+  saveHiddenFactionsMap(map);
+
+  const wasInFactions = spreads[activeSpreadIdx]?.group === "factions";
+  rebuildBook(true);
+  if (wasInFactions && spreads[activeSpreadIdx]?.group !== "factions") {
+    const lastFactionIdx = spreads.reduce((acc, sp, idx) => (sp.group === "factions" ? idx : acc), sectionIndex.factions ?? 0);
+    jumpSpread(lastFactionIdx);
+  }
+  setStatus(t("ui.status.factionHidden", { name: displayName }, "Hidden faction: {name}"));
+}
+
+function restoreHiddenFactions() {
+  const count = getHiddenFactionsCount(currentData);
+  const map = loadHiddenFactionsMap();
+  const charKey = getHiddenFactionCharKey(currentData);
+  if (Object.prototype.hasOwnProperty.call(map, charKey)) {
+    delete map[charKey];
+    saveHiddenFactionsMap(map);
+  }
+
+  const wasInFactions = spreads[activeSpreadIdx]?.group === "factions";
+  rebuildBook(true);
+  if (wasInFactions && spreads[activeSpreadIdx]?.group !== "factions") {
+    jumpSpread(sectionIndex.factions ?? 0);
+  }
+  setStatus(t("ui.status.factionsRestored", { count }, "Restored {count} hidden faction(s)."));
 }
 
 /* =========================================================================
@@ -3266,10 +3410,11 @@ function normalizeJournalData(raw) {
             ? t("ui.factions.statusExhibition", "Curating")
             : t("ui.factions.statusUnjoined", "Unjoined"));
 
-      built.push({
+built.push({
         key: meta.key,
         collectionKey: meta.collectionKey || null,
         name: meta.displayName || meta.key,
+        hideable: false,
         isJoined: isActive,
         status: statusText,
         badge: isActive ? (meta.badgeActive || "green") : "muted",
@@ -3288,6 +3433,7 @@ function normalizeJournalData(raw) {
         key: jf.name,
         collectionKey: null,
         name: jf.name,
+        hideable: true,
         isJoined: true,
         status: jf.rankTitle
           ? t("ui.factions.statusModRank", { title: jf.rankTitle, rank: jf.rank }, "{title} (Rank {rank})")
@@ -3304,11 +3450,22 @@ function normalizeJournalData(raw) {
 
     data.factions = built;
   } else {
-    data.factions = data.factions.map(f => ({
-      ...f,
-      isJoined: f.isJoined ?? (Boolean(f.status) && f.status !== t("ui.factions.statusUnjoined", "Unjoined")),
-      comment: clampText(f.comment || "", 132)
-    }));
+    const coreKeys = new Set();
+    for (const meta of (Array.isArray(LOC.factions) ? LOC.factions : [])) {
+      if (meta.key) coreKeys.add(String(meta.key).trim().toLowerCase());
+      if (meta.displayName) coreKeys.add(String(meta.displayName).trim().toLowerCase());
+    }
+    data.factions = data.factions.map(f => {
+      const k = String(f.key || "").trim().toLowerCase();
+      const n = String(f.name || "").trim().toLowerCase();
+      const isCore = (k && coreKeys.has(k)) || (n && coreKeys.has(n));
+      return {
+        ...f,
+        hideable: typeof f.hideable === "boolean" ? f.hideable : !isCore,
+        isJoined: f.isJoined ?? (Boolean(f.status) && f.status !== t("ui.factions.statusUnjoined", "Unjoined")),
+        comment: clampText(f.comment || "", 132)
+      };
+    });
   }
 
   // Location & Terrain Memo (safe fallback: terrainLabel || terrainKr)
@@ -3486,8 +3643,11 @@ function buildFactionCardHtml(f) {
         </div>
       </div>`;
   }
-  const badgeClass = `badge-${f.badge || "muted"}`;
+const badgeClass = `badge-${f.badge || "muted"}`;
   const unjoinedText = t("ui.factions.statusUnjoined", "Unjoined");
+  const hideBtnHtml = f.hideable
+    ? `<button type="button" class="faction-hide-btn" data-faction-id="${esc(getFactionHideId(f))}" data-faction-name="${esc(f.name)}" onclick="hideModFaction(this)" title="${esc(t("ui.factions.hideBtnTooltip", "Hide this mod faction"))}">✕</button>`
+    : "";
   return `
     <div class="faction-card ${hasCol ? "has-collection" : ""}">
       <div class="faction-card-head">
@@ -3495,7 +3655,10 @@ function buildFactionCardHtml(f) {
           <span class="faction-emblem">${esc(f.icon || f.name.charAt(0))}</span>
           <span class="faction-name" title="${esc(f.name)}">${esc(f.name)}</span>
         </div>
-        <span class="badge ${badgeClass}">${esc(f.status || unjoinedText)}</span>
+        <div class="faction-head-right">
+          <span class="badge ${badgeClass}">${esc(f.status || unjoinedText)}</span>
+          ${hideBtnHtml}
+        </div>
       </div>
       ${colHtml}
       <div class="faction-comment" title="${esc(f.comment || "")}">${esc(clampText(f.comment || "", 132))}</div>
@@ -3826,10 +3989,10 @@ function buildAllSpreads(data) {
   }).join("");
 
   const portraitUrl = getActivePortraitUrl();
-  const portraitInner = portraitUrl
+const portraitInner = portraitUrl
     ? `<img src="${portraitUrl}" alt="${esc(t("ui.profile.portraitAlt", "Portrait"))}" />`
     : `<div class="portrait-placeholder-label">${esc(t("ui.profile.portraitPlaceholderTitle", "Character Portrait"))}</div>
-       <div class="portrait-placeholder-sub">${t("ui.profile.portraitPlaceholderSub", "Use [Set Portrait] above,<br/>then [Save Embedded HTML]")}</div>`;
+       <div class="portrait-placeholder-sub">${t("ui.profile.portraitPlaceholderSub", "Auto-loaded on save,<br/>or set a custom portrait.")}</div>`;
 
   const cs = data.character.combatStats || {};
   const eq = data.character.equipment || {};
@@ -4009,11 +4172,16 @@ function buildAllSpreads(data) {
 
   list.push({ group: "profile", label: t("ui.tabs.profile", "Profile"), left: p1Left, right: p1Right });
 
-  // ---- [2+] Faction Standing ----
+// ---- [2+] Faction Standing ----
   sectionIndex.factions = list.length;
-  const totalFactions = data.factions.length;
-  const balancedSpreads = buildBalancedFactionSpreads(data.factions);
+  const visibleFactions = getVisibleFactions(data);
+  const hiddenFactionCount = getHiddenFactionsCount(data);
+  const totalFactions = visibleFactions.length;
+  const balancedSpreads = buildBalancedFactionSpreads(visibleFactions);
   const factionSpreadCount = balancedSpreads.length;
+  const restoreBtnHtml = hiddenFactionCount > 0
+    ? `<button type="button" class="faction-restore-btn" onclick="restoreHiddenFactions()" title="${esc(t("ui.factions.restoreBtnTooltip", "Restore all hidden mod factions"))}">${esc(t("ui.factions.restoreBtn", { count: hiddenFactionCount }, "↺ Restore {count} hidden"))}</button>`
+    : `<span class="header-note">${esc(t("ui.factions.headerSub", "Reputation as told by faction members"))}</span>`;
 
   for (let s = 0; s < factionSpreadCount; s++) {
     const { left: leftItems, right: rightItems } = balancedSpreads[s];
@@ -4037,7 +4205,7 @@ function buildAllSpreads(data) {
       <div class="page page-right">
         <div class="page-header-row">
           <span class="section-pill">${esc(t("ui.factions.sectionCont", "Faction Standing (Cont.)"))}</span>
-          <span class="header-note">${esc(t("ui.factions.headerSub", "Reputation as told by faction members"))}</span>
+          ${restoreBtnHtml}
         </div>
         <div class="faction-list">
           ${rightItems.map(buildFactionCardHtml).join("")}
@@ -4506,7 +4674,7 @@ function renderTabs() {
 
   const defs = [
     { key: "profile",      title: t("ui.tabs.profile", "Profile"),           idx: sectionIndex.profile,      count: null },
-    { key: "factions",     title: t("ui.tabs.factions", "Factions"),         idx: sectionIndex.factions,     count: `${currentData.factions.length}` },
+    { key: "factions",     title: t("ui.tabs.factions", "Factions"),         idx: sectionIndex.factions,     count: `${getVisibleFactions(currentData).length}` },
     { key: "location",     title: t("ui.tabs.location", "Places"),           idx: sectionIndex.location,     count: null },
     { key: "adventures",   title: t("ui.tabs.adventures", "Quests"),         idx: sectionIndex.adventures,   count: null },
     { key: "rumors",       title: t("ui.tabs.rumors", "Rumors"),             idx: sectionIndex.rumors,       count: rumorBadge },
@@ -4600,8 +4768,8 @@ function buildPosterHtml(data) {
   const emptyDash = t("ui.profile.emptyDash", "—");
   const unknownTxt = t("ui.profile.unknownVal", "Unknown");
 
-  // Prioritize joined factions (up to 7)
-  const topFactions = [...(data.factions || [])]
+// Prioritize joined factions (up to 7)
+  const topFactions = [...getVisibleFactions(data)]
     .sort((a, b) => (a.isJoined ? 0 : 1) - (b.isJoined ? 0 : 1))
     .slice(0, 7);
 
