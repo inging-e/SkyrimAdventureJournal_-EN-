@@ -2689,7 +2689,7 @@ function buildAllAchievements(data) {
     }
 
     // 6) Engine-untracked achievements: clickable manual toggle
-    if (untracked && !done) {
+     if (untracked && !done && !failed) {
       manualClickable = true;
       if (manual[manualKey] === true) {
         done = true;
