@@ -169,7 +169,7 @@ window.SAJ_LOCALE = {
       datePrefix: "Date · ",
       portraitAlt: "Portrait",
       portraitPlaceholderTitle: "Character Portrait",
-      portraitPlaceholderSub: "Use [Set Portrait] above,<br/>then [Save Embedded HTML]",
+      portraitPlaceholderSub: "Auto-loaded on save,<br/>or set a custom portrait.",
       portraitMissingShort: "No Portrait",
       labelName: "Name",
       labelRace: "Race",
@@ -252,7 +252,11 @@ window.SAJ_LOCALE = {
       lotdCollectionLabel: "Museum Displays",
       hofCollectionLabel: "Hall Displays",
       modFactionComment: "\"Word of {name}'s deeds often makes the rounds here in {faction}.\"",
-      modFactionSourceFallback: "Mod Faction"
+      modFactionSourceFallback: "Mod Faction",
+      hideBtnTooltip: "Hide this mod faction",
+      restoreBtn: "↺ Restore {count} hidden",
+      restoreBtnTooltip: "Restore all hidden mod factions"
+    },
     },
 
     places: {
