@@ -678,8 +678,251 @@ template <class IniColT>
         return out;
     }
 
-    // Replace unresolved <Alias=...> / <Global=...> tags cleanly
-    std::string SanitizeObjectiveText(const std::string& input)
+struct GlobalLookupCache
+    {
+        bool populated = false;
+        std::unordered_map<std::string, float> valuesByLowerEdid;
+    };
+
+    template <class ContainerT, class Fn>
+    void IterateGlobalContainerCompileSafe(ContainerT& a_container, Fn&& a_fn)
+    {
+        if constexpr (requires { a_container.begin(); a_container.end(); }) {
+            for (auto* g : a_container) {
+                if (g) {
+                    a_fn(g);
+                }
+            }
+        }
+    }
+
+    template <class QuestT, class Fn>
+    void ForEachQuestTextGlobalCompileSafe(QuestT* a_quest, Fn&& a_fn)
+    {
+        if (!a_quest) {
+            return;
+        }
+        if constexpr (requires { a_quest->textGlobals; }) {
+            using FieldT = std::remove_cvref_t<decltype(a_quest->textGlobals)>;
+            if constexpr (std::is_pointer_v<FieldT>) {
+                if (a_quest->textGlobals) {
+                    IterateGlobalContainerCompileSafe(*(a_quest->textGlobals), a_fn);
+                }
+            } else {
+                IterateGlobalContainerCompileSafe(a_quest->textGlobals, a_fn);
+            }
+        }
+    }
+
+    template <class FormT = RE::TESGlobal>
+    FormT* LookupGlobalByEditorIDCompileSafe(std::string_view a_edid)
+    {
+        if (a_edid.empty()) {
+            return nullptr;
+        }
+        if constexpr (requires { RE::TESForm::LookupByEditorID<FormT>(a_edid); }) {
+            return RE::TESForm::LookupByEditorID<FormT>(a_edid);
+        } else if constexpr (requires { RE::TESForm::LookupByEditorID(a_edid); }) {
+            if (auto* f = RE::TESForm::LookupByEditorID(a_edid)) {
+                return f->As<FormT>();
+            }
+            return nullptr;
+        } else {
+            return nullptr;
+        }
+    }
+
+    __declspec(noinline) void QueryQuestTextGlobalImpl(
+        RE::TESQuest* a_quest,
+        const char* a_varLower,
+        float* a_outVal,
+        bool* a_outFound)
+    {
+        *a_outFound = false;
+        if (!a_quest || !a_varLower || a_varLower[0] == '\0') {
+            return;
+        }
+        ForEachQuestTextGlobalCompileSafe(a_quest, [&](RE::TESGlobal* a_glob) {
+            if (*a_outFound || !a_glob) {
+                return;
+            }
+            const char* edidRaw = a_glob->GetFormEditorID();
+            if (!edidRaw || edidRaw[0] == '\0') {
+                return;
+            }
+            if (ToLowerAscii(std::string(edidRaw)) == a_varLower) {
+                *a_outVal = a_glob->value;
+                *a_outFound = true;
+            }
+        });
+    }
+
+    bool SafeQueryQuestTextGlobalSEH(
+        RE::TESQuest* a_quest,
+        const char* a_varLower,
+        float* a_outVal,
+        bool* a_outFound)
+    {
+        if (!a_quest || !a_varLower || a_varLower[0] == '\0' || !a_outVal || !a_outFound) {
+            return false;
+        }
+        *a_outFound = false;
+        __try {
+            QueryQuestTextGlobalImpl(a_quest, a_varLower, a_outVal, a_outFound);
+            return true;
+        } __except (1) {
+            *a_outFound = false;
+            return false;
+        }
+    }
+
+    __declspec(noinline) void LookupGlobalByEditorIDImpl(
+        const char* a_rawName,
+        float* a_outVal,
+        bool* a_outFound)
+    {
+        *a_outFound = false;
+        if (!a_rawName || a_rawName[0] == '\0') {
+            return;
+        }
+        if (auto* glob = LookupGlobalByEditorIDCompileSafe<RE::TESGlobal>(a_rawName)) {
+            *a_outVal = glob->value;
+            *a_outFound = true;
+        }
+    }
+
+    bool SafeLookupGlobalByEditorIDSEH(
+        const char* a_rawName,
+        float* a_outVal,
+        bool* a_outFound)
+    {
+        if (!a_rawName || a_rawName[0] == '\0' || !a_outVal || !a_outFound) {
+            return false;
+        }
+        *a_outFound = false;
+        __try {
+            LookupGlobalByEditorIDImpl(a_rawName, a_outVal, a_outFound);
+            return true;
+        } __except (1) {
+            *a_outFound = false;
+            return false;
+        }
+    }
+
+    __declspec(noinline) void BuildGlobalLookupCacheImpl(GlobalLookupCache* a_cache)
+    {
+        if (!a_cache || a_cache->populated) {
+            return;
+        }
+        a_cache->populated = true;
+        auto* dh = RE::TESDataHandler::GetSingleton();
+        if (!dh) {
+            return;
+        }
+        const auto& globals = dh->GetFormArray<RE::TESGlobal>();
+        a_cache->valuesByLowerEdid.reserve(globals.size());
+        for (auto* glob : globals) {
+            if (!glob) {
+                continue;
+            }
+            const char* edidRaw = glob->GetFormEditorID();
+            if (!edidRaw || edidRaw[0] == '\0') {
+                continue;
+            }
+            a_cache->valuesByLowerEdid[ToLowerAscii(std::string(edidRaw))] = glob->value;
+        }
+    }
+
+    bool SafeBuildGlobalLookupCacheSEH(GlobalLookupCache* a_cache)
+    {
+        if (!a_cache) {
+            return false;
+        }
+        __try {
+            BuildGlobalLookupCacheImpl(a_cache);
+            return true;
+        } __except (1) {
+            a_cache->populated = true;
+            return false;
+        }
+    }
+
+    bool FormatGlobalValue(float a_val, std::string& a_out)
+    {
+        if (!std::isfinite(a_val)) {
+            return false;
+        }
+        double dv = static_cast<double>(a_val);
+        double nearest = std::round(dv);
+        if (std::fabs(dv - nearest) < 0.0001 && std::fabs(nearest) < 9.0e15) {
+            long long iv = static_cast<long long>(std::llround(nearest));
+            a_out = (iv == 0) ? "0" : std::to_string(iv);
+            return true;
+        }
+
+        char buf[64]{};
+        int written = std::snprintf(buf, sizeof(buf), "%.2f", dv);
+        if (written <= 0 || written >= static_cast<int>(sizeof(buf))) {
+            return false;
+        }
+        std::string s(buf, static_cast<std::size_t>(written));
+        if (s.find('.') != std::string::npos) {
+            while (!s.empty() && s.back() == '0') {
+                s.pop_back();
+            }
+            if (!s.empty() && s.back() == '.') {
+                s.pop_back();
+            }
+        }
+        if (s == "-0") {
+            s = "0";
+        }
+        a_out = std::move(s);
+        return true;
+    }
+
+    bool ResolveGlobalTagValue(
+        const std::string& a_rawVarName,
+        RE::TESQuest* a_quest,
+        GlobalLookupCache* a_globalCache,
+        std::string& a_outFormatted)
+    {
+        if (a_rawVarName.empty() || (!a_quest && !a_globalCache)) {
+            return false;
+        }
+
+        std::string varLower = ToLowerAscii(a_rawVarName);
+        float val = 0.0f;
+        bool found = false;
+
+        if (a_quest) {
+            SafeQueryQuestTextGlobalSEH(a_quest, varLower.c_str(), &val, &found);
+        }
+        if (!found) {
+            SafeLookupGlobalByEditorIDSEH(a_rawVarName.c_str(), &val, &found);
+        }
+        if (!found && a_globalCache) {
+            if (!a_globalCache->populated) {
+                SafeBuildGlobalLookupCacheSEH(a_globalCache);
+            }
+            if (auto it = a_globalCache->valuesByLowerEdid.find(varLower);
+                it != a_globalCache->valuesByLowerEdid.end()) {
+                val = it->second;
+                found = true;
+            }
+        }
+
+        if (!found) {
+            return false;
+        }
+        return FormatGlobalValue(val, a_outFormatted);
+    }
+
+    // Replace unresolved <Alias=...> / <Global=...> tags cleanly (resolves live <Global> values with safe fallback)
+    std::string SanitizeObjectiveText(
+        const std::string& input,
+        RE::TESQuest* a_quest = nullptr,
+        GlobalLookupCache* a_globalCache = nullptr)
     {
         if (input.find('<') == std::string::npos) {
             return input;
@@ -702,11 +945,11 @@ template <class IniColT>
                 break;
             }
 
-            std::string tag = input.substr(open + 1, close - open - 1);
+            std::string tag = TrimAscii(input.substr(open + 1, close - open - 1));
             std::string tagLow = ToLowerAscii(tag);
 
             bool isAliasTag = (tagLow.rfind("alias=", 0) == 0) || (tagLow.rfind("alias.", 0) == 0);
-            bool isGlobalTag = (tagLow.rfind("global=", 0) == 0) || (tagLow.rfind("global.", 0) == 0);
+            bool isGlobalTag = (tagLow.rfind("global=", 0) == 0) || (tagLow.rfind("global.", 0) == 0) || (tagLow.rfind("global ", 0) == 0);
 
             if (isAliasTag) {
                 auto eqPos = tagLow.find('=');
@@ -730,7 +973,19 @@ template <class IniColT>
                     out += LStr("aliastarget", "the target");
                 }
             } else if (isGlobalTag) {
-                out += LStr("globalamount", "the required amount");
+                std::string rawVarName;
+                if (auto eqPos = tag.find('='); eqPos != std::string::npos) {
+                    rawVarName = TrimAscii(tag.substr(eqPos + 1));
+                } else if (tagLow.rfind("global.", 0) == 0 || tagLow.rfind("global ", 0) == 0) {
+                    rawVarName = TrimAscii(tag.substr(7));
+                }
+
+                std::string formattedNum;
+                if (ResolveGlobalTagValue(rawVarName, a_quest, a_globalCache, formattedNum)) {
+                    out += formattedNum;
+                } else {
+                    out += LStr("globalamount", "the required amount");
+                }
             } else {
                 out.append(input, open, close - open + 1);
             }
@@ -984,14 +1239,14 @@ template <class IniColT>
         return false;
     }
 
-    std::string GetQuestDisplayTitle(RE::TESQuest* quest)
+   std::string GetQuestDisplayTitle(RE::TESQuest* quest, GlobalLookupCache* a_globalCache = nullptr)
     {
         if (!quest) {
             return "";
         }
         const char* name = quest->GetName();
         if (name && name[0] != '\0') {
-            return SanitizeObjectiveText(name);
+            return SanitizeObjectiveText(name, quest, a_globalCache);
         }
         for (auto* obj : quest->objectives) {
             if (!obj) {
@@ -1002,7 +1257,7 @@ template <class IniColT>
             }
             const char* text = obj->displayText.c_str();
             if (text && text[0] != '\0' && !IsBlockedQuestName(text)) {
-                return SanitizeObjectiveText(text);
+                return SanitizeObjectiveText(text, quest, a_globalCache);
             }
         }
         return "";
@@ -2623,9 +2878,10 @@ template <class IniColT>
             std::string cleanName;
         };
 
-        std::vector<QuestSyncRow> rows;
+std::vector<QuestSyncRow> rows;
         const auto& questArr = dataHandler->GetFormArray<RE::TESQuest>();
         rows.reserve(256);
+        GlobalLookupCache globalCache{};
 
         for (auto* quest : questArr) {
             if (!quest) {
@@ -2636,7 +2892,7 @@ template <class IniColT>
             if (!act && !comp) {
                 continue;
             }
-            std::string cleanName = GetQuestDisplayTitle(quest);
+            std::string cleanName = GetQuestDisplayTitle(quest, &globalCache);
             if (cleanName.empty()) {
                 continue;
             }
@@ -3818,7 +4074,8 @@ template <class IniColT>
         bool narfiNameDone = false;
         bool narfiContractNameDone = false;
         bool spicedWineNameDone = false;
-        bool bloodOnIceNameDone = false;
+bool bloodOnIceNameDone = false;
+        GlobalLookupCache globalCache{};
 
         for (auto* quest : dataHandler->GetFormArray<RE::TESQuest>()) {
             if (!quest) {
@@ -3863,8 +4120,8 @@ template <class IniColT>
             auto& bucket = buckets[cat];
             RE::FormID fid = quest->GetFormID();
             const char* rawQuestName = quest->GetName();
-            bool hasQuestTitle = (rawQuestName && rawQuestName[0] != '\0');
-            std::string nameStr = hasQuestTitle ? SanitizeObjectiveText(rawQuestName) : GetQuestDisplayTitle(quest);
+bool hasQuestTitle = (rawQuestName && rawQuestName[0] != '\0');
+            std::string nameStr = hasQuestTitle ? SanitizeObjectiveText(rawQuestName, quest, &globalCache) : GetQuestDisplayTitle(quest, &globalCache);
             if (nameStr.empty()) {
                 continue;
             }
@@ -3904,7 +4161,7 @@ template <class IniColT>
                     bucket.completedThisSession.push_back(nameStr);
                 }
             }
-            if (visibleActive) {
+if (visibleActive) {
                 if (!hasQuestTitle && cat == AdventureCategory::Misc) {
                     for (auto* obj : quest->objectives) {
                         if (!obj || obj->state.get() != RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
@@ -3914,7 +4171,7 @@ template <class IniColT>
                         if (!text || text[0] == '\0' || IsBlockedQuestName(text)) {
                             continue;
                         }
-                        std::string cleanObj = SanitizeObjectiveText(text);
+                        std::string cleanObj = SanitizeObjectiveText(text, quest, &globalCache);
                         bool dup = false;
                         for (const auto& existing : bucket.activeQuests) {
                             if (existing.name == cleanObj) {
@@ -3943,9 +4200,9 @@ template <class IniColT>
                         }
                         auto st = obj->state.get();
                         if (st == RE::QUEST_OBJECTIVE_STATE::kDisplayed) {
-                            qs.activeObjectives.emplace_back(SanitizeObjectiveText(text));
+                            qs.activeObjectives.emplace_back(SanitizeObjectiveText(text, quest, &globalCache));
                         } else if (st == RE::QUEST_OBJECTIVE_STATE::kCompletedDisplayed) {
-                            qs.completedObjectives.emplace_back(SanitizeObjectiveText(text));
+                            qs.completedObjectives.emplace_back(SanitizeObjectiveText(text, quest, &globalCache));
                         }
                     }
                     bucket.activeQuests.push_back(std::move(qs));
