@@ -257,7 +257,6 @@ window.SAJ_LOCALE = {
       restoreBtn: "↺ Restore {count} hidden",
       restoreBtnTooltip: "Restore all hidden mod factions"
     },
-    },
 
     places: {
       sectionTitle: "Newly Discovered",
